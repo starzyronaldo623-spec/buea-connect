@@ -1,335 +1,1130 @@
-import streamlit as st
-import pandas as pd
+
 import os
+import uuid
+import html
+import hashlib
+import secrets
+import hmac
 from datetime import datetime
 
-st.set_page_config(page_title="Buea Connect", page_icon="💜", layout="centered")
+import pandas as pd
+import streamlit as st
 
-# ===== FRESH MODERN BEAUTIFUL DESIGN - NOT OLD =====
+# =====================================================
+# BUEA CONNECT
+# =====================================================
+
+st.set_page_config(
+    page_title="Buea Connect",
+    page_icon="💜",
+    layout="centered"
+)
+
 st.markdown("""
 <style>
-.stApp { background: #FFF7FB; font-family: 'Segoe UI', sans-serif; }
-div.stButton > button {
-    background: white !important; color: #111827 !important;
-    border: none !important; border-radius: 22px !important;
-    width: 100% !important; padding: 18px 8px !important;
-    font-weight: 700 !important; font-size: 15px !important;
-    box-shadow: 0 6px 20px rgba(0,0,0,0.07) !important;
+.stApp {
+    background: #FFF7FB;
+    font-family: 'Segoe UI', sans-serif;
 }
-div.stButton > button:hover { transform: scale(1.02); }
+div.stButton > button {
+    background: white !important;
+    color: #222 !important;
+    border: 1px solid #F3D5E5 !important;
+    border-radius: 16px !important;
+    width: 100%;
+    padding: 12px;
+    font-weight: 700;
+}
+div.stButton > button:hover {
+    border-color: #D9468D !important;
+    color: #A21CAF !important;
+}
 [data-testid="stVerticalBlockBorderWrapper"] {
-    background: white !important; border-radius: 24px !important; padding: 18px !important;
-    box-shadow: 0 6px 20px rgba(0,0,0,0.06) !important; border: none !important;
+    background: white;
+    border-radius: 20px;
+    border: 1px solid #F4DCE9;
+    padding: 14px;
 }
 </style>
 """, unsafe_allow_html=True)
 
-FILE="profiles.csv"; MSG_FILE="messages.csv"
-JOBS_FILE="jobs.csv"; HOUSING_FILE="housing.csv"
-PARTY_GROUPS_FILE="party_groups.csv"; PARTY_MSG_FILE="party_messages.csv"
-SPORTS_FILE="sports_groups.csv"; SPORTS_MSG_FILE="sports_messages.csv"
-STUDY_FILE="study_groups.csv"; STUDY_MSG_FILE="study_messages.csv"
-UPLOAD_DIR="uploads"; os.makedirs(UPLOAD_DIR, exist_ok=True)
+# =====================================================
+# FILES AND DATA
+# =====================================================
 
-CATEGORIES=["All","Serious Relationship","Ready For Marriage","One Night Stand / Hookup","Surrogate Mom","Sugar Daddy","Sugar Mummy","Single Guys","Bestie With Benefit","Friendship","Come We Stay"]
-CAT_ICONS={"All":"🌍 All","Serious Relationship":"❤️ Serious","Ready For Marriage":"💍 Marriage","One Night Stand / Hookup":"🔥 Hookup","Surrogate Mom":"🤰 Surrogate","Sugar Daddy":"🍬 Sugar Daddy","Sugar Mummy":"🍭 Sugar Mummy","Single Guys":"😎 Single Guys","Bestie With Benefit":"😘 Bestie Benefit","Friendship":"🤝 Friendship","Come We Stay":"🏠 Come We Stay"}
-HOBBIES_LIST=["Football ⚽","Music 🎵","Dancing 💃","Reading 📚","Cooking 🍲","Travelling ✈️","Gym 💪","Movies 🎬","Gaming 🎮","Church ⛪","Business 💼","Fashion 👗","Photography 📸","Swimming 🏊","Praying 🙏","Party 🎉"]
-COLS=["name","age","gender","area","phone","pin","category","hobbies","bio","photo"]
+PROFILE_FILE = "profiles.csv"
+MESSAGE_FILE = "messages.csv"
+QUEUE_FILE = "blind_date_queue.csv"
+DATE_FILE = "blind_dates.csv"
+DATE_MESSAGE_FILE = "blind_date_messages.csv"
 
-DEFAULT_PARTIES=[{"name":"🎉 Molyko Night Party","location":"Molyko, Buea","date":"Every Friday - 9PM","organiser":"Buea Connect","desc":"Biggest Friday night turn up! Music, drinks, dancing!"},
-{"name":"🏔️ Mountain Party - Fako","location":"Buea Town","date":"Saturday - 7PM","organiser":"Buea Connect","desc":"Party with mountain view! Meet new friends!"},
-{"name":"🎂 Birthday & Celebration Group","location":"Great Soppo","date":"Weekends","organiser":"Buea Connect","desc":"Celebrating birthday? Let's celebrate together!"},
-{"name":"🕺 Bonduma Turn Up","location":"Bonduma, Buea","date":"Every Saturday - 10PM","organiser":"Buea Connect","desc":"Bonduma boys and girls, let's turn up!"}]
-DEFAULT_SPORTS=[{"name":"⚽ Molyko Sunday Football","location":"Molyko Stadium","date":"Every Sunday - 4PM","organiser":"Buea Connect","desc":"Join Sunday football! All levels welcome. Come mingle & play!"},
-{"name":"💪 Buea Gym & Fitness Group","location":"Buea Town","date":"Mon / Wed / Fri - 6AM","organiser":"Buea Connect","desc":"Gym partners, running, fitness. Let's stay fit together!"},
-{"name":"🏀 Basketball - UB Court","location":"University of Buea","date":"Saturday - 5PM","organiser":"Buea Connect","desc":"Basketball lovers, come ball!"},
-{"name":"🏊 Swimming & Chill Group","location":"Limbe / Buea","date":"Weekends","organiser":"Buea Connect","desc":"Swimming, chill, mingle!"}]
-DEFAULT_STUDY=[{"name":"📚 UB Law Study Group","location":"University of Buea","date":"Tue / Thu - 3PM","organiser":"Buea Connect","desc":"Law students, study together, share notes & ideas!"},
-{"name":"🧬 Science & Biology Group","location":"Buea Town","date":"Mon / Wed - 4PM","organiser":"Buea Connect","desc":"Biology, Chemistry, share ideas, help each other pass!"},
-{"name":"💻 Tech & Coding Group","location":"Molyko","date":"Saturday - 2PM","organiser":"Buea Connect","desc":"Learn coding, tech, graphic design together!"},
-{"name":"📖 English & Exam Prep","location":"Great Soppo","date":"Everyday - 5PM","organiser":"Buea Connect","desc":"GCE, JAMB, exam prep. Study together, pass together!"}]
+UPLOAD_DIR = "uploads"
+os.makedirs(UPLOAD_DIR, exist_ok=True)
 
-def load_csv(path, cols, default_df=None):
-    if os.path.exists(path):
-        try: return pd.read_csv(path).fillna("")
-        except: pass
-    if default_df is not None:
-        default_df.to_csv(path, index=False); return default_df
-    return pd.DataFrame(columns=cols)
+INTENTIONS = [
+    "Serious Relationship",
+    "Marriage",
+    "Sugar Daddy",
+    "Sugar Mommy",
+    "Friendship",
+    "Friends with Benefits",
+    "Companionship"
+]
 
-df=load_csv(FILE, COLS)
-msgs=load_csv(MSG_FILE, ["from_phone","from_name","to_phone","to_name","text","time"])
-jobs=load_csv(JOBS_FILE, ["title","type","location","salary","desc","contact_name","time"])
-housing=load_csv(HOUSING_FILE, ["title","type","location","price","desc","contact_name","time"])
-party_groups=load_csv(PARTY_GROUPS_FILE, ["name","location","date","organiser","desc"], pd.DataFrame(DEFAULT_PARTIES))
-party_msgs=load_csv(PARTY_MSG_FILE, ["group","sender","text","time"])
-sports_groups=load_csv(SPORTS_FILE, ["name","location","date","organiser","desc"], pd.DataFrame(DEFAULT_SPORTS))
-sports_msgs=load_csv(SPORTS_MSG_FILE, ["group","sender","text","time"])
-study_groups=load_csv(STUDY_FILE, ["name","location","date","organiser","desc"], pd.DataFrame(DEFAULT_STUDY))
-study_msgs=load_csv(STUDY_MSG_FILE, ["group","sender","text","time"])
+HOBBIES = [
+    "Football ⚽", "Music 🎵", "Dancing 💃", "Reading 📚",
+    "Cooking 🍲", "Travelling ✈️", "Gym 💪", "Movies 🎬",
+    "Gaming 🎮", "Church ⛪", "Business 💼", "Fashion 👗",
+    "Photography 📸", "Swimming 🏊", "Praying 🙏", "Party 🎉"
+]
 
-for k,v in [("user_phone",None),("page","Home"),("filter_cat","All"),("chat_with",None),("party_group",None),("party_name",""),("sports_group",None),("sports_name",""),("study_group",None),("study_name","")]:
-    if k not in st.session_state: st.session_state[k]=v
+PROFILE_COLUMNS = [
+    "name", "age", "gender", "area", "phone", "pin",
+    "category", "intentions", "password_salt", "password_hash",
+    "hobbies", "bio", "photo"
+]
 
-def safe(r,col):
-    try:
-        v=r[col]; return "" if str(v)=="nan" else v
-    except: return ""
-def show_photo(photo):
-    if not photo or str(photo)=="":
-        st.markdown("<div style='text-align:center; font-size:55px; background:linear-gradient(135deg,#FCE7F3,#EDE9FE); border-radius:20px; padding:18px;'>👤</div>", unsafe_allow_html=True); return
-    if str(photo).startswith("http"): st.image(photo, use_container_width=True)
-    elif os.path.exists(str(photo)): st.image(photo, use_container_width=True)
-    elif os.path.exists(os.path.join(UPLOAD_DIR,str(photo))): st.image(os.path.join(UPLOAD_DIR,str(photo)), use_container_width=True)
+MESSAGE_COLUMNS = [
+    "from_phone", "from_name", "to_phone",
+    "to_name", "text", "time"
+]
+
+QUEUE_COLUMNS = [
+    "phone", "gender", "preferred_gender",
+    "min_age", "max_age", "mode", "created"
+]
+
+DATE_COLUMNS = [
+    "date_id", "phone1", "phone2",
+    "reveal1", "reveal2", "decision1",
+    "decision2", "status", "created"
+]
+
+DATE_MESSAGE_COLUMNS = [
+    "date_id", "sender", "text", "time"
+]
+
+
+def load_csv(filename, columns):
+    if os.path.exists(filename):
+        try:
+            data = pd.read_csv(filename).fillna("")
+        except Exception:
+            data = pd.DataFrame(columns=columns)
+    else:
+        data = pd.DataFrame(columns=columns)
+
+    for column in columns:
+        if column not in data.columns:
+            data[column] = ""
+
+    return data
+
+
+def save_csv(data, filename):
+    data.to_csv(filename, index=False)
+
+
+profiles = load_csv(PROFILE_FILE, PROFILE_COLUMNS)
+messages = load_csv(MESSAGE_FILE, MESSAGE_COLUMNS)
+queue = load_csv(QUEUE_FILE, QUEUE_COLUMNS)
+dates = load_csv(DATE_FILE, DATE_COLUMNS)
+date_messages = load_csv(DATE_MESSAGE_FILE, DATE_MESSAGE_COLUMNS)
+
+# Preserve existing profiles and old account information.
+for column in PROFILE_COLUMNS:
+    if column not in profiles.columns:
+        profiles[column] = ""
+
+# Convert old single-category profiles to the new intentions format.
+OLD_INTENTION_MAP = {
+    "Ready For Marriage": "Marriage",
+    "Sugar Mummy": "Sugar Mommy",
+    "Bestie With Benefit": "Friends with Benefits",
+    "Come We Stay": "Companionship"
+}
+
+for index, row in profiles.iterrows():
+    if not str(row.get("intentions", "")).strip():
+        old_category = str(row.get("category", "")).strip()
+
+        if old_category in INTENTIONS:
+            profiles.at[index, "intentions"] = old_category
+        elif old_category in OLD_INTENTION_MAP:
+            profiles.at[index, "intentions"] = OLD_INTENTION_MAP[old_category]
+
+save_csv(profiles, PROFILE_FILE)
+
+# =====================================================
+# SESSION STATE
+# =====================================================
+
+defaults = {
+    "user_phone": "",
+    "page": "Find Love",
+    "chat_with": "",
+    "blind_date_id": ""
+}
+
+for key, value in defaults.items():
+    if key not in st.session_state:
+        st.session_state[key] = value
+
+
+# =====================================================
+# HELPER FUNCTIONS
+# =====================================================
+
+def now_text():
+    return datetime.now().strftime("%Y-%m-%d %H:%M")
+
+
+def current_user():
+    phone = str(st.session_state.user_phone)
+
+    if not phone:
+        return None
+
+    found = profiles[profiles["phone"].astype(str) == phone]
+
+    if found.empty:
+        return None
+
+    return found.iloc[0]
+
+
+def my_name():
+    user = current_user()
+    return str(user["name"]) if user is not None else "Member"
+
+
+def get_intentions(row):
+    raw = str(row.get("intentions", "")).strip()
+
+    if raw:
+        return [x.strip() for x in raw.split("|") if x.strip()]
+
+    old = str(row.get("category", "")).strip()
+    return [old] if old in INTENTIONS else []
+
+
+def hash_password(password, salt=None):
+    if salt is None:
+        salt = secrets.token_hex(16)
+
+    result = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        bytes.fromhex(salt),
+        200000
+    ).hex()
+
+    return salt, result
+
+
+def verify_password(row, password):
+    stored_hash = str(row.get("password_hash", ""))
+    stored_salt = str(row.get("password_salt", ""))
+
+    if stored_hash and stored_salt:
+        _, entered_hash = hash_password(password, stored_salt)
+        return hmac.compare_digest(stored_hash, entered_hash)
+
+    # Allow existing accounts using the old plain-text password.
+    return str(row.get("pin", "")) == password
+
+
+def migrate_password(index, password):
+    salt, password_hash = hash_password(password)
+
+    profiles.at[index, "password_salt"] = salt
+    profiles.at[index, "password_hash"] = password_hash
+    profiles.at[index, "pin"] = ""
+
+    save_csv(profiles, PROFILE_FILE)
+
+
 def save_photo(uploaded, phone):
-    if uploaded is None: return ""
-    ext=uploaded.name.split(".")[-1]; filename=f"{phone}_{datetime.now().strftime('%Y%m%d%H%M%S')}.{ext}"; filepath=os.path.join(UPLOAD_DIR,filename)
-    with open(filepath,"wb") as f: f.write(uploaded.getbuffer())
-    return filepath
-def get_my_name():
-    if not st.session_state.user_phone: return "Guest"
-    m=df[df["phone"].astype(str)==str(st.session_state.user_phone)]
-    return m.iloc[0]["name"] if len(m)>0 else "Me"
+    if uploaded is None:
+        return ""
 
-# ===== TOP BAR - FRESH & YOUNG =====
+    extension = uploaded.name.rsplit(".", 1)[-1].lower()
+    filename = (
+        f"{phone}_{datetime.now().strftime('%Y%m%d%H%M%S')}.{extension}"
+    )
+    path = os.path.join(UPLOAD_DIR, filename)
+
+    with open(path, "wb") as file:
+        file.write(uploaded.getbuffer())
+
+    return path
+
+
+def show_photo(photo):
+    photo = str(photo or "")
+
+    if photo.startswith(("https://", "http://")):
+        st.image(photo, use_container_width=True)
+    elif photo and os.path.exists(photo):
+        st.image(photo, use_container_width=True)
+    else:
+        st.markdown("""
+        <div style="
+        background:#FCE7F3;
+        padding:35px;
+        border-radius:18px;
+        text-align:center;
+        font-size:48px;">👤</div>
+        """, unsafe_allow_html=True)
+
+
+def active_blind_date(phone):
+    found = dates[
+        (
+            (dates["phone1"].astype(str) == str(phone)) |
+            (dates["phone2"].astype(str) == str(phone))
+        ) &
+        (dates["status"].isin(["active", "revealed", "matched"]))
+    ]
+
+    if found.empty:
+        return None
+
+    return found.iloc[-1]
+
+
+def update_date(date_id, column, value):
+    global dates
+
+    dates.loc[dates["date_id"].astype(str) == str(date_id), column] = value
+    save_csv(dates, DATE_FILE)
+
+
+def match_preferences(a, b):
+    if str(a["phone"]) == str(b["phone"]):
+        return False
+
+    if str(a["gender"]) != str(b["preferred_gender"]):
+        return False
+
+    if str(b["gender"]) != str(a["preferred_gender"]):
+        return False
+
+    age_a = int(a["age"])
+    age_b = int(b["age"])
+
+    if not int(a["min_age"]) <= age_b <= int(a["max_age"]):
+        return False
+
+    if not int(b["min_age"]) <= age_a <= int(b["max_age"]):
+        return False
+
+    return str(a["mode"]) == str(b["mode"]) == "Text"
+
+
+def join_blind_date(gender, preferred_gender, min_age, max_age):
+    global queue, dates
+
+    phone = str(st.session_state.user_phone)
+
+    queue = queue[queue["phone"].astype(str) != phone]
+
+    me = {
+        "phone": phone,
+        "gender": gender,
+        "preferred_gender": preferred_gender,
+        "min_age": int(min_age),
+        "max_age": int(max_age),
+        "mode": "Text",
+        "created": now_text()
+    }
+
+    partner = None
+
+    for _, candidate in queue.iterrows():
+        if match_preferences(me, candidate):
+            partner = candidate
+            break
+
+    if partner is not None:
+        date_id = str(uuid.uuid4())
+
+        new_date = pd.DataFrame([{
+            "date_id": date_id,
+            "phone1": phone,
+            "phone2": str(partner["phone"]),
+            "reveal1": "No",
+            "reveal2": "No",
+            "decision1": "",
+            "decision2": "",
+            "status": "active",
+            "created": now_text()
+        }])
+
+        dates = pd.concat([dates, new_date], ignore_index=True)
+
+        queue = queue[
+            queue["phone"].astype(str) != str(partner["phone"])
+        ]
+
+        save_csv(dates, DATE_FILE)
+        save_csv(queue, QUEUE_FILE)
+
+        return "matched"
+
+    queue = pd.concat(
+        [queue, pd.DataFrame([me])],
+        ignore_index=True
+    )
+
+    save_csv(queue, QUEUE_FILE)
+    return "waiting"
+
+
+def send_blind_message(date_id, text):
+    global date_messages
+
+    new_message = pd.DataFrame([{
+        "date_id": date_id,
+        "sender": st.session_state.user_phone,
+        "text": text,
+        "time": now_text()
+    }])
+
+    date_messages = pd.concat(
+        [date_messages, new_message],
+        ignore_index=True
+    )
+
+    save_csv(date_messages, DATE_MESSAGE_FILE)
+
+
+# =====================================================
+# HEADER
+# =====================================================
+
 st.markdown("""
-<div style='background:linear-gradient(135deg,#FF2E63 0%,#A855F7 50%,#FF9A00 100%); padding:26px 18px 20px 18px; border-radius:26px; text-align:center; margin-bottom:8px; box-shadow:0 10px 30px rgba(255,46,99,0.25);'>
-<p style='color:white; margin:0; font-size:13px; letter-spacing:2px; font-weight:700;'>📍 BUEA • CAMEROON</p>
-<h1 style='color:white; margin:6px 0 0 0; font-size:36px !important; font-weight:900 !important; line-height:1;'>Buea Connect 💜</h1>
-<p style='color:#FFE4E6; margin:8px 0 0 0; font-size:15px;'>Your whole social life in one place ✨</p>
+<div style="
+background:linear-gradient(135deg,#FF2E63,#A855F7);
+padding:25px 15px;
+border-radius:24px;
+text-align:center;
+color:white;
+margin-bottom:15px;">
+<div style="font-size:12px;letter-spacing:2px;">BUEA • CAMEROON</div>
+<h1 style="color:white;margin:6px 0;">Buea Connect 💜</h1>
+<p style="margin:0;">Meet people. Explore connections. Find your kind of love.</p>
 </div>
 """, unsafe_allow_html=True)
 
-if st.session_state.user_phone:
-    st.success(f"👋 Welcome back, {get_my_name()}")
 
-# ===== SMALL TOP MENU - NOT BIG, JUST ICONS IN 2 ROWS =====
-# Row 1
-c1,c2,c3,c4 = st.columns(4)
-with c1:
-    if st.button("🏠", key="nav_home_icon"): st.session_state.page="Home"; st.rerun()
-with c2:
-    if st.button("👤", key="nav_prof_icon"): st.session_state.page="Profile"; st.rerun()
-with c3:
-    if st.button("💬", key="nav_chat_icon"): st.session_state.page="Chats"; st.rerun()
-with c4:
-    if st.button("🔑", key="nav_login_icon"): st.session_state.page="Login"; st.rerun()
-st.caption("Home  •  Profile  •  Chats  •  Login")
+# =====================================================
+# LOGIN AND REGISTRATION
+# =====================================================
 
-# ===== HOME = DASHBOARD, NOT RELATIONSHIP =====
-if st.session_state.page=="Home":
-    st.markdown("### 👋 What do you want today?")
-    st.caption("Tap any card - all in 2 columns, under each other")
-    # 2 COLUMNS GRID - BEAUTIFUL CARDS
-    # Row 1: Fine Love + Party
-    col1, col2 = st.columns(2)
-    with col1:
-        st.markdown("<div style='background:linear-gradient(135deg,#FF2E63,#FF6B9D); border-radius:22px; padding:18px; text-align:center; color:white;'><div style='font-size:42px;'>💖</div><b style='font-size:17px;'>Fine Love</b><br><span style='font-size:12px; opacity:0.9;'>Find love, friends</span></div>", unsafe_allow_html=True)
-        if st.button("Open Fine Love →", key="home_love", use_container_width=True): st.session_state.page="FineLove"; st.rerun()
-    with col2:
-        st.markdown("<div style='background:linear-gradient(135deg,#A855F7,#7C3AED); border-radius:22px; padding:18px; text-align:center; color:white;'><div style='font-size:42px;'>🎉</div><b style='font-size:17px;'>Party & Events</b><br><span style='font-size:12px; opacity:0.9;'>Join party groups</span></div>", unsafe_allow_html=True)
-        if st.button("Open Party →", key="home_party", use_container_width=True): st.session_state.page="Party"; st.rerun()
-    st.write("")
-    # Row 2: Jobs + Housing
-    col1, col2 = st.columns(2)
-    with col1:
-        st.markdown("<div style='background:linear-gradient(135deg,#F59E0B,#F97316); border-radius:22px; padding:18px; text-align:center; color:white;'><div style='font-size:42px;'>💼</div><b style='font-size:17px;'>Jobs & Hustle</b><br><span style='font-size:12px; opacity:0.9;'>Find work / post job</span></div>", unsafe_allow_html=True)
-        if st.button("Open Jobs →", key="home_jobs", use_container_width=True): st.session_state.page="Jobs"; st.rerun()
-    with col2:
-        st.markdown("<div style='background:linear-gradient(135deg,#10B981,#059669); border-radius:22px; padding:18px; text-align:center; color:white;'><div style='font-size:42px;'>🏠</div><b style='font-size:17px;'>Housing</b><br><span style='font-size:12px; opacity:0.9;'>Rooms & houses</span></div>", unsafe_allow_html=True)
-        if st.button("Open Housing →", key="home_housing", use_container_width=True): st.session_state.page="Housing"; st.rerun()
-    st.write("")
-    # Row 3: Sports + Study
-    col1, col2 = st.columns(2)
-    with col1:
-        st.markdown("<div style='background:linear-gradient(135deg,#06B6D4,#3B82F6); border-radius:22px; padding:18px; text-align:center; color:white;'><div style='font-size:42px;'>⚽</div><b style='font-size:17px;'>Sports Groups</b><br><span style='font-size:12px; opacity:0.9;'>Play & mingle</span></div>", unsafe_allow_html=True)
-        if st.button("Open Sports →", key="home_sports", use_container_width=True): st.session_state.page="Sports"; st.rerun()
-    with col2:
-        st.markdown("<div style='background:linear-gradient(135deg,#EC4899,#8B5CF6); border-radius:22px; padding:18px; text-align:center; color:white;'><div style='font-size:42px;'>📚</div><b style='font-size:17px;'>Study Groups</b><br><span style='font-size:12px; opacity:0.9;'>Study together</span></div>", unsafe_allow_html=True)
-        if st.button("Open Study →", key="home_study", use_container_width=True): st.session_state.page="Study"; st.rerun()
-    st.write("")
-    # Register banner
-    if not st.session_state.user_phone:
-        st.markdown("<div style='background:white; border-radius:22px; padding:16px; text-align:center; box-shadow:0 6px 20px rgba(0,0,0,0.06);'><b>New here? Join Buea Connect 👑</b><br><span style='color:#6B7280; font-size:13px;'>Create account in 1 minute</span></div>", unsafe_allow_html=True)
-        if st.button("📝 Create Free Account", key="home_reg", use_container_width=True): st.session_state.page="Register"; st.rerun()
-    st.write("---")
-    st.caption("💜 Buea Connect - Made for Buea, by Buea")
+with st.sidebar:
+    st.title("💜 Your Account")
 
-elif st.session_state.page=="FineLove":
-    st.markdown("### 💖 Fine Love")
-    st.caption("Find love, friends, bestie - choose category")
-    if st.button("⬅ Back to Home", use_container_width=True): st.session_state.page="Home"; st.rerun()
-    st.write("### 🔥 Choose Category - 2 in each row")
-    for i in range(0, len(CATEGORIES), 2):
-        c1, c2 = st.columns(2)
-        pair = CATEGORIES[i:i+2]
-        for col, cat in zip([c1,c2], pair):
-            with col:
-                label = ("✓ " if st.session_state.filter_cat==cat else "") + CAT_ICONS.get(cat,cat)
-                if st.button(label, key=f"cat_{cat}", use_container_width=True):
-                    st.session_state.filter_cat=cat; st.session_state.page="FineLove"; st.rerun()
-        st.write("")
-    st.write(f"**Showing: {st.session_state.filter_cat}**")
-    show=df.copy()
-    if st.session_state.filter_cat!="All": show=show[show["category"]==st.session_state.filter_cat]
-    if len(show)==0: st.info("No one here yet. Be the FIRST to Register! 👑")
-    for _,r in show.iterrows():
+    if st.session_state.user_phone:
+        st.success("Welcome, " + my_name())
+
+        if st.button("Log out"):
+            st.session_state.user_phone = ""
+            st.session_state.chat_with = ""
+            st.session_state.page = "Find Love"
+            st.rerun()
+
+    else:
+        st.caption("Login to connect with members.")
+
+        with st.expander("Login", expanded=True):
+            login_phone = st.text_input("Phone number", key="login_phone")
+            login_password = st.text_input(
+                "Password",
+                type="password",
+                key="login_password"
+            )
+
+            if st.button("LOGIN", key="login_button"):
+                found = profiles[
+                    profiles["phone"].astype(str) == str(login_phone)
+                ]
+
+                if found.empty or not verify_password(
+                    found.iloc[0], login_password
+                ):
+                    st.error("Incorrect phone number or password.")
+                else:
+                    index = found.index[0]
+
+                    if not str(profiles.at[index, "password_hash"]):
+                        migrate_password(index, login_password)
+
+                    st.session_state.user_phone = str(login_phone)
+                    st.success("Login successful!")
+                    st.rerun()
+
+        with st.expander("Create an account"):
+            with st.form("register_form"):
+                reg_name = st.text_input("Full name")
+                reg_age = st.number_input(
+                    "Age", min_value=18, max_value=100, value=22
+                )
+                reg_gender = st.selectbox(
+                    "Gender", ["Male", "Female"]
+                )
+                reg_area = st.text_input("Location")
+                reg_phone = st.text_input("Phone number")
+                reg_password = st.text_input(
+                    "Create password", type="password"
+                )
+                reg_intentions = st.multiselect(
+                    "Relationship intentions", INTENTIONS
+                )
+                reg_hobbies = st.multiselect("Hobbies", HOBBIES)
+                reg_bio = st.text_area("About yourself")
+                reg_photo = st.file_uploader(
+                    "Profile photo",
+                    type=["jpg", "jpeg", "png"]
+                )
+                reg_agree = st.checkbox(
+                    "I confirm that I am at least 18 years old."
+                )
+
+                submit_register = st.form_submit_button("CREATE ACCOUNT")
+
+            if submit_register:
+                if not all([
+                    reg_name.strip(),
+                    reg_area.strip(),
+                    reg_phone.strip(),
+                    reg_password,
+                    reg_bio.strip()
+                ]):
+                    st.error("Please complete all required fields.")
+                elif reg_phone in profiles["phone"].astype(str).values:
+                    st.error("This phone number is already registered.")
+                elif len(reg_password) < 8:
+                    st.error("Password must have at least 8 characters.")
+                elif not reg_agree:
+                    st.error("You must confirm that you are 18 or older.")
+                elif not reg_intentions:
+                    st.error("Choose at least one relationship intention.")
+                else:
+                    salt, password_hash = hash_password(reg_password)
+                    photo_path = save_photo(reg_photo, reg_phone)
+
+                    new_profile = pd.DataFrame([{
+                        "name": reg_name.strip(),
+                        "age": int(reg_age),
+                        "gender": reg_gender,
+                        "area": reg_area.strip(),
+                        "phone": reg_phone.strip(),
+                        "pin": "",
+                        "category": "",
+                        "intentions": "|".join(reg_intentions),
+                        "password_salt": salt,
+                        "password_hash": password_hash,
+                        "hobbies": ", ".join(reg_hobbies),
+                        "bio": reg_bio.strip(),
+                        "photo": photo_path
+                    }])
+
+                    profiles = pd.concat(
+                        [profiles, new_profile],
+                        ignore_index=True
+                    )
+
+                    save_csv(profiles, PROFILE_FILE)
+
+                    st.success(
+                        "Account created! You can now log in."
+                    )
+
+
+# =====================================================
+# MAIN NAVIGATION: FOUR SECTIONS
+# =====================================================
+
+section = st.radio(
+    "Navigation",
+    [
+        "Find Love",
+        "AI Blind Date",
+        "Messages",
+        "My Profile"
+    ],
+    horizontal=True,
+    label_visibility="collapsed"
+)
+
+user = current_user()
+
+
+# =====================================================
+# 1. FIND LOVE
+# =====================================================
+
+if section == "Find Love":
+
+    st.header("💖 Find Love")
+    st.write("Discover people and explore connections.")
+
+    selected_intentions = st.multiselect(
+        "Filter by relationship intention",
+        INTENTIONS
+    )
+
+    selected_gender = st.selectbox(
+        "Show members",
+        ["Everyone", "Male", "Female"]
+    )
+
+    show = profiles.copy()
+
+    if user is not None:
+        show = show[
+            show["phone"].astype(str) !=
+            str(st.session_state.user_phone)
+        ]
+
+    if selected_gender != "Everyone":
+        show = show[show["gender"] == selected_gender]
+
+    if selected_intentions:
+        show = show[
+            show["intentions"].apply(
+                lambda value: any(
+                    item in str(value).split("|")
+                    for item in selected_intentions
+                )
+            )
+        ]
+
+    if show.empty:
+        st.info("No profiles found. Be the first to invite someone!")
+
+    for _, person in show.iterrows():
         with st.container(border=True):
-            show_photo(safe(r,"photo"))
-            st.markdown(f"### {safe(r,'name')}  •  {safe(r,'age')} yrs  •  {safe(r,'gender')}")
-            st.caption(f"📍 {safe(r,'area')}  •  {safe(r,'category')}")
-            st.write(f"🎯 {safe(r,'hobbies')}")
-            st.markdown(f"<div style='background:#FFF7FB; padding:12px; border-radius:14px;'>{safe(r,'bio')}</div>", unsafe_allow_html=True)
-            st.write("")
-            if not st.session_state.user_phone:
-                if st.button(f"Login to Chat {safe(r,'name')}", key=f"login_chat_{safe(r,'phone')}", use_container_width=True):
-                    st.session_state.page="Login"; st.rerun()
+            show_photo(person["photo"])
+
+            st.subheader(
+                f"{person['name']} • {person['age']}"
+            )
+
+            st.caption(
+                f"{person['gender']} • {person['area']}"
+            )
+
+            st.write(
+                "**Looking for:** " +
+                (", ".join(get_intentions(person)) or "Not specified")
+            )
+
+            st.write("**Hobbies:** " + str(person["hobbies"]))
+            st.write(str(person["bio"]))
+
+            if user is None:
+                st.info("Login from the sidebar to message this member.")
             else:
-                if st.button(f"💬 Chat with {safe(r,'name')}", key=f"chat_{safe(r,'phone')}", use_container_width=True):
-                    st.session_state.chat_with=str(safe(r,'phone')); st.session_state.page="Chat"; st.rerun()
-    if st.button("⬅ Back to Home", key="loveback2", use_container_width=True): st.session_state.page="Home"; st.rerun()
+                if st.button(
+                    f"💬 Message {person['name']}",
+                    key=f"profile_chat_{person['phone']}"
+                ):
+                    st.session_state.chat_with = str(person["phone"])
+                    st.session_state.page = "Messages"
+                    st.rerun()
 
-elif st.session_state.page in ["Party","Sports","Study"]:
-    # GROUP PAGES
-    if st.session_state.page=="Party": groups_df, file_groups, group_key, name_key, chat_page, title, subtitle, create_label = party_groups, PARTY_GROUPS_FILE, "party_group","party_name","PartyChat","🎉 Party & Events","No account needed. Join with nickname.","Create Party Group"
-    elif st.session_state.page=="Sports": groups_df, file_groups, group_key, name_key, chat_page, title, subtitle, create_label = sports_groups, SPORTS_FILE, "sports_group","sports_name","SportsChat","⚽ Sports Groups","Mingle & Play. Join football, gym.","Create Sports Group"
-    else: groups_df, file_groups, group_key, name_key, chat_page, title, subtitle, create_label = study_groups, STUDY_FILE, "study_group","study_name","StudyChat","📚 Study Groups","Study together, share ideas.","Create Study Group"
-    st.header(title); st.write(subtitle)
-    if st.button("⬅ Back to Home", use_container_width=True): st.session_state.page="Home"; st.rerun()
-    with st.expander(f"➕ {create_label}"):
-        g_name=st.text_input("Group Name", key=f"{st.session_state.page}_name"); g_loc=st.text_input("Location", key=f"{st.session_state.page}_loc"); g_date=st.text_input("Date & Time", key=f"{st.session_state.page}_date"); g_desc=st.text_area("About", key=f"{st.session_state.page}_desc")
-        if st.button("Create Group", key=f"{st.session_state.page}_create", use_container_width=True):
-            if g_name:
-                new_g=pd.DataFrame([{"name":g_name,"location":g_loc,"date":g_date,"organiser":get_my_name(),"desc":g_desc}])
-                groups_df=pd.concat([groups_df,new_g], ignore_index=True); groups_df.to_csv(file_groups,index=False); st.success("Group Created!"); st.rerun()
-            else: st.error("Give group a name")
-    for idx,r in groups_df.iterrows():
-        with st.container(border=True):
-            st.markdown(f"### {safe(r,'name')}"); st.write(f"📍 {safe(r,'location')}  •  🗓️ {safe(r,'date')}"); st.caption(f"Organiser: {safe(r,'organiser')}"); st.write(safe(r,'desc'))
-            if st.button(f"Join → {safe(r,'name')}", key=f"join_{st.session_state.page}_{idx}", use_container_width=True):
-                st.session_state[group_key]=safe(r,'name'); st.session_state.page=chat_page; st.rerun()
 
-elif st.session_state.page in ["PartyChat","SportsChat","StudyChat"]:
-    if st.session_state.page=="PartyChat": group_key,name_key,file_msgs,back_page="party_group","party_name",PARTY_MSG_FILE,"Party"
-    elif st.session_state.page=="SportsChat": group_key,name_key,file_msgs,back_page="sports_group","sports_name",SPORTS_MSG_FILE,"Sports"
-    else: group_key,name_key,file_msgs,back_page="study_group","study_name",STUDY_MSG_FILE,"Study"
-    if not st.session_state[group_key]:
-        st.warning("Pick a group first")
-        if st.button("Go to Groups", use_container_width=True): st.session_state.page=back_page; st.rerun()
+# =====================================================
+# 2. AI BLIND DATE
+# =====================================================
+
+elif section == "AI Blind Date":
+
+    st.header("🎭 AI Blind Date")
+
+    st.write(
+        "Meet someone new through an anonymous conversation."
+    )
+
+    st.info(
+        "Your profile, photo and phone number are hidden during the "
+        "anonymous conversation. Do not share your real name, address, "
+        "phone number or social media details."
+    )
+
+    if user is None:
+        st.warning("Please log in to use AI Blind Date.")
+
     else:
-        st.header(f"{st.session_state[group_key]}")
-        if st.button("⬅ Back", use_container_width=True): st.session_state.page=back_page; st.rerun()
-        if not st.session_state[name_key]:
-            st.write("### 👋 Join - No account needed")
-            nick=st.text_input("Your Nickname", key=f"nick_{group_key}")
-            if st.button("Join Group Chat", key=f"joinchat_{group_key}", use_container_width=True):
-                if nick: st.session_state[name_key]=nick; st.rerun()
-                else: st.error("Type nickname")
+        phone = str(st.session_state.user_phone)
+        active_date = active_blind_date(phone)
+
+        if active_date is None:
+
+            st.subheader("Join the waiting room")
+
+            mode = st.radio(
+                "Choose your communication mode",
+                ["Text", "Voice — Coming soon"]
+            )
+
+            if mode.startswith("Voice"):
+                st.warning(
+                    "Live voice calling is not connected yet. "
+                    "Text Blind Date is available now."
+                )
+
+            preferred_gender = st.selectbox(
+                "Who would you like to meet?",
+                ["Male", "Female"]
+            )
+
+            min_age = st.slider(
+                "Minimum age",
+                min_value=18,
+                max_value=80,
+                value=20
+            )
+
+            max_age = st.slider(
+                "Maximum age",
+                min_value=18,
+                max_value=80,
+                value=35
+            )
+
+            if min_age > max_age:
+                st.error("Minimum age cannot exceed maximum age.")
+
+            if st.button("Find my blind date"):
+                if mode != "Text":
+                    st.warning("Voice is coming soon. Please select Text.")
+                else:
+                    result = join_blind_date(
+                        str(user["gender"]),
+                        preferred_gender,
+                        min_age,
+                        max_age
+                    )
+
+                    if result == "matched":
+                        st.success("You have been matched!")
+                    else:
+                        st.info(
+                            "You are in the waiting room. "
+                            "Check again after another member joins."
+                        )
+
+                    st.rerun()
+
+            if st.button("Check for a match"):
+                st.rerun()
+
+            if st.button("Leave waiting room"):
+                queue = load_csv(QUEUE_FILE, QUEUE_COLUMNS)
+
+                queue = queue[
+                    queue["phone"].astype(str) != phone
+                ]
+
+                save_csv(queue, QUEUE_FILE)
+                st.success("You left the waiting room.")
+                st.rerun()
+
         else:
-            st.success(f"Joined as {st.session_state[name_key]}  •  Number hidden")
-            cur=load_csv(file_msgs, ["group","sender","text","time"]); conv=cur[cur["group"]==st.session_state[group_key]]
-            if len(conv)==0: st.info("No messages yet. Be first! 👋")
-            for _,m in conv.iterrows():
-                is_me=str(m["sender"])==st.session_state[name_key]; bg="#FCE7F3" if is_me else "white"; align="right" if is_me else "left"
-                st.markdown(f"<div style='background:{bg}; border-radius:16px; padding:10px; margin:6px 0; text-align:{align}; border:1px solid #FCE7F3;'><b>{m['sender']}</b><br>{m['text']}<br><small>{m['time']}</small></div>", unsafe_allow_html=True)
-            with st.form(f"send_{group_key}", clear_on_submit=True):
-                txt=st.text_input("Message to group..."); send=st.form_submit_button("Send 💜")
-                if send and txt:
-                    new_msg=pd.DataFrame([{"group":st.session_state[group_key],"sender":st.session_state[name_key],"text":txt,"time":datetime.now().strftime("%Y-%m-%d %H:%M")}])
-                    old=load_csv(file_msgs, ["group","sender","text","time"]); cur=pd.concat([old,new_msg], ignore_index=True); cur.to_csv(file_msgs,index=False); st.rerun()
 
-elif st.session_state.page=="Jobs":
-    st.header("💼 Jobs & Hustle")
-    if st.button("⬅ Back to Home", use_container_width=True): st.session_state.page="Home"; st.rerun()
-    with st.expander("➕ Post a Job / Hustle"):
-        jt=st.text_input("Job Title"); jtype=st.selectbox("Type", ["I am hiring - I need worker","I am looking for work"]); jloc=st.text_input("Location"); jsal=st.text_input("Salary / Pay"); jdesc=st.text_area("Describe"); jname=st.text_input("Your Name")
-        if st.button("Post Job", use_container_width=True):
-            if jt and jname:
-                new=pd.DataFrame([{"title":jt,"type":jtype,"location":jloc,"salary":jsal,"desc":jdesc,"contact_name":jname,"time":datetime.now().strftime("%Y-%m-%d %H:%M")}])
-                jobs=pd.concat([jobs,new], ignore_index=True); jobs.to_csv(JOBS_FILE,index=False); st.success("Job Posted!"); st.rerun()
-            else: st.error("Fill Title and Name")
-    if len(jobs)==0: st.info("No jobs yet. Be first!")
-    for _,r in jobs.iloc[::-1].iterrows():
-        with st.container(border=True):
-            st.markdown(f"### {safe(r,'title')}"); st.write(f"{safe(r,'type')}  •  📍 {safe(r,'location')}  •  💰 {safe(r,'salary')}"); st.write(safe(r,'desc')); st.caption(f"{safe(r,'contact_name')}  •  {safe(r,'time')}")
+            date_id = str(active_date["date_id"])
+            is_first = str(active_date["phone1"]) == phone
 
-elif st.session_state.page=="Housing":
-    st.header("🏠 Housing & Rooms")
-    if st.button("⬅ Back to Home", use_container_width=True): st.session_state.page="Home"; st.rerun()
-    with st.expander("➕ Post Room"):
-        ht=st.text_input("Title"); htype=st.selectbox("Type", ["I have a room - For rent","I need a room"]); hloc=st.text_input("Location"); hprice=st.text_input("Price"); hdesc=st.text_area("Describe"); hname=st.text_input("Your Name")
-        if st.button("Post Housing", use_container_width=True):
-            if ht and hname:
-                new=pd.DataFrame([{"title":ht,"type":htype,"location":hloc,"price":hprice,"desc":hdesc,"contact_name":hname,"time":datetime.now().strftime("%Y-%m-%d %H:%M")}])
-                housing=pd.concat([housing,new], ignore_index=True); housing.to_csv(HOUSING_FILE,index=False); st.success("Posted!"); st.rerun()
-            else: st.error("Fill Title and Name")
-    if len(housing)==0: st.info("No housing yet.")
-    for _,r in housing.iloc[::-1].iterrows():
-        with st.container(border=True):
-            st.markdown(f"### {safe(r,'title')}"); st.write(f"{safe(r,'type')}  •  📍 {safe(r,'location')}  •  💰 {safe(r,'price')}"); st.write(safe(r,'desc')); st.caption(f"{safe(r,'contact_name')}  •  {safe(r,'time')}")
+            partner_phone = (
+                str(active_date["phone2"])
+                if is_first else str(active_date["phone1"])
+            )
 
-elif st.session_state.page=="Register":
-    st.header("💖 Create Account")
-    if st.button("⬅ Back to Home", use_container_width=True): st.session_state.page="Home"; st.rerun()
-    with st.form("reg"):
-        name=st.text_input("Full Name *"); age=st.number_input("Age *", min_value=18, max_value=70, value=22); gender=st.selectbox("Boy or Girl? *", ["Girl","Boy"]); area=st.text_input("Location *"); phone=st.text_input("Phone / WhatsApp * (HIDDEN)"); pin=st.text_input("Create Password *", type="password"); category=st.selectbox("Choose Category *", CATEGORIES[1:]); hobbies_selected=st.multiselect("Hobbies", HOBBIES_LIST); bio=st.text_area("About You *", height=120); uploaded=st.file_uploader("📸 Upload Photo", type=["jpg","jpeg","png"]); photo_link=st.text_input("OR Photo Link"); agree=st.checkbox("I am 18+"); submit=st.form_submit_button("CREATE MY ACCOUNT ⭐")
-        if submit:
-            if not name or not phone or not pin or not agree: st.error("Fill Name, Phone, Password and tick 18+")
-            elif phone in df["phone"].astype(str).values: st.error("Already registered. Go to Login.")
+            if active_date["status"] == "active":
+
+                st.success("💜 Your anonymous date is active.")
+
+                st.subheader("Your AI host")
+
+                st.write(
+                    "Welcome! Take your time getting to know each other. "
+                    "Be respectful and stay anonymous."
+                )
+
+                st.markdown("**Question 1:** What is one thing that always makes you smile?")
+                st.markdown("**Question 2:** What would your perfect weekend look like?")
+                st.markdown("**Question 3:** What qualities do you value most in a person?")
+                st.markdown("**Question 4:** What is something new you would love to try?")
+                st.markdown("**Question 5:** What does a good relationship mean to you?")
+
+                st.divider()
+                st.subheader("Anonymous conversation")
+
+                conversation = date_messages[
+                    date_messages["date_id"].astype(str) == date_id
+                ]
+
+                if conversation.empty:
+                    st.caption("Say hello to begin!")
+
+                for _, message in conversation.iterrows():
+                    sender_label = (
+                        "You"
+                        if str(message["sender"]) == phone
+                        else "Your date"
+                    )
+
+                    st.markdown(
+                        f"**{sender_label}:** "
+                        f"{html.escape(str(message['text']))}"
+                    )
+                    st.caption(str(message["time"]))
+
+                with st.form("blind_date_message", clear_on_submit=True):
+                    blind_text = st.text_input("Write an anonymous message")
+                    send = st.form_submit_button("Send")
+
+                if send and blind_text.strip():
+                    send_blind_message(date_id, blind_text.strip())
+                    st.rerun()
+
+                st.divider()
+
+                my_reveal = "reveal1" if is_first else "reveal2"
+
+                if active_date[my_reveal] == "Yes":
+                    st.info("You agreed to reveal. Waiting for the other person.")
+                elif st.button("I agree to reveal my identity"):
+                    update_date(date_id, my_reveal, "Yes")
+                    st.rerun()
+
+                refreshed = dates[
+                    dates["date_id"].astype(str) == date_id
+                ].iloc[0]
+
+                if (
+                    refreshed["reveal1"] == "Yes"
+                    and refreshed["reveal2"] == "Yes"
+                ):
+                    update_date(date_id, "status", "revealed")
+                    st.rerun()
+
+                if st.button("End blind date"):
+                    update_date(date_id, "status", "closed")
+                    st.rerun()
+
+            elif active_date["status"] == "revealed":
+
+                partner = profiles[
+                    profiles["phone"].astype(str) == partner_phone
+                ]
+
+                st.success("You both agreed to reveal your identities.")
+
+                if not partner.empty:
+                    person = partner.iloc[0]
+
+                    show_photo(person["photo"])
+                    st.subheader(str(person["name"]))
+
+                    st.write(
+                        f"{person['age']} • {person['gender']} • {person['area']}"
+                    )
+
+                    st.write(
+                        "**Looking for:** " +
+                        ", ".join(get_intentions(person))
+                    )
+
+                    st.write(str(person["bio"]))
+
+                st.write("Would you like to continue getting to know this person?")
+
+                my_decision = "decision1" if is_first else "decision2"
+
+                if not str(active_date[my_decision]).strip():
+
+                    choice = st.radio(
+                        "Your private decision",
+                        ["Choose one", "Match", "Pass"],
+                        key=f"decision_{date_id}"
+                    )
+
+                    if st.button("Submit decision"):
+                        if choice == "Choose one":
+                            st.warning("Please choose Match or Pass.")
+                        else:
+                            update_date(date_id, my_decision, choice)
+                            st.rerun()
+
+                else:
+                    st.info("Your decision has been saved.")
+
+                refreshed = dates[
+                    dates["date_id"].astype(str) == date_id
+                ].iloc[0]
+
+                if (
+                    refreshed["decision1"] == "Match"
+                    and refreshed["decision2"] == "Match"
+                ):
+                    update_date(date_id, "status", "matched")
+                    st.rerun()
+
+                elif (
+                    refreshed["decision1"] == "Pass"
+                    or refreshed["decision2"] == "Pass"
+                ):
+                    update_date(date_id, "status", "closed")
+                    st.rerun()
+
+            elif active_date["status"] == "matched":
+
+                partner = profiles[
+                    profiles["phone"].astype(str) == partner_phone
+                ]
+
+                st.success("🎉 It's a mutual match!")
+
+                if not partner.empty:
+                    person = partner.iloc[0]
+                    show_photo(person["photo"])
+                    st.subheader(str(person["name"]))
+
+                    if st.button("Message your match"):
+                        st.session_state.chat_with = partner_phone
+                        st.session_state.page = "Messages"
+                        st.rerun()
+
+            elif active_date["status"] == "closed":
+                st.info("This blind date has ended.")
+
+                if st.button("Return to Blind Date"):
+                    st.rerun()
+
+
+# =====================================================
+# 3. MESSAGES
+# =====================================================
+
+elif section == "Messages":
+
+    st.header("💬 Messages")
+
+    if user is None:
+        st.warning("Please log in to view your messages.")
+
+    else:
+
+        phone = str(st.session_state.user_phone)
+
+        if st.session_state.chat_with:
+
+            other_phone = str(st.session_state.chat_with)
+
+            person = profiles[
+                profiles["phone"].astype(str) == other_phone
+            ]
+
+            if person.empty:
+                st.warning("Member not found.")
+                st.session_state.chat_with = ""
+
             else:
-                photo_path=""
-                if uploaded is not None: photo_path=save_photo(uploaded, phone)
-                elif photo_link: photo_path=photo_link
-                new=pd.DataFrame([{"name":name,"age":age,"gender":gender,"area":area,"phone":phone,"pin":pin,"category":category,"hobbies":", ".join(hobbies_selected),"bio":bio,"photo":photo_path}])
-                df=pd.concat([df,new], ignore_index=True); df.to_csv(FILE,index=False); st.success(f"Welcome {name}! Now Login"); st.balloons()
-elif st.session_state.page=="Login":
-    st.header("🔑 Login")
-    if st.button("⬅ Back to Home", use_container_width=True): st.session_state.page="Home"; st.rerun()
-    phone=st.text_input("Phone Number"); pin=st.text_input("Password", type="password")
-    if st.button("LOGIN 💜", use_container_width=True):
-        m=df[(df["phone"].astype(str)==str(phone)) & (df["pin"].astype(str)==str(pin))]
-        if len(m)>0: st.session_state.user_phone=str(phone); st.session_state.page="Home"; st.success("Login success!"); st.rerun()
-        else: st.error("Wrong phone or password")
-elif st.session_state.page=="Profile":
-    if st.button("⬅ Back to Home", use_container_width=True): st.session_state.page="Home"; st.rerun()
-    if not st.session_state.user_phone: st.warning("Login first")
-    else:
-        me=df[df["phone"].astype(str)==st.session_state.user_phone]
-        if len(me)>0:
-            r=me.iloc[0]; st.header(f"👑 {safe(r,'name')}"); show_photo(safe(r,"photo")); st.write(f"{safe(r,'age')}  •  {safe(r,'gender')}  •  {safe(r,'area')}  •  {safe(r,'category')}"); st.write(f"🎯 {safe(r,'hobbies')}"); st.write(f"📝 {safe(r,'bio')}"); st.info("🔒 Phone HIDDEN."); st.write(f"Your phone: {safe(r,'phone')}")
-            new_bio=st.text_area("Edit Bio", value=safe(r,"bio"), height=120); new_hobbies=st.multiselect("Edit Hobbies", HOBBIES_LIST, default=[h for h in HOBBIES_LIST if h in str(safe(r,"hobbies"))]); new_photo=st.file_uploader("Change Photo", type=["jpg","jpeg","png"], key="edit_photo")
-            if st.button("Save Changes", use_container_width=True):
-                idx=df[df["phone"].astype(str)==st.session_state.user_phone].index[0]; df.at[idx,"bio"]=new_bio; df.at[idx,"hobbies"]=", ".join(new_hobbies)
-                if new_photo is not None: df.at[idx,"photo"]=save_photo(new_photo, st.session_state.user_phone)
-                df.to_csv(FILE,index=False); st.success("Saved!"); st.rerun()
-            if st.button("Logout", use_container_width=True): st.session_state.user_phone=None; st.session_state.page="Home"; st.rerun()
-elif st.session_state.page=="Chats":
-    st.header("💬 My Chats")
-    if st.button("⬅ Back to Home", use_container_width=True): st.session_state.page="Home"; st.rerun()
-    if not st.session_state.user_phone: st.warning("Login first")
-    else:
-        my=msgs[(msgs["from_phone"].astype(str)==str(st.session_state.user_phone)) | (msgs["to_phone"].astype(str)==str(st.session_state.user_phone))]
-        if len(my)==0: st.info("No chats yet.")
+
+                other_name = str(person.iloc[0]["name"])
+
+                st.subheader("Conversation with " + other_name)
+
+                if st.button("Back to conversations"):
+                    st.session_state.chat_with = ""
+                    st.rerun()
+
+                conversation = messages[
+                    (
+                        (messages["from_phone"].astype(str) == phone) &
+                        (messages["to_phone"].astype(str) == other_phone)
+                    ) |
+                    (
+                        (messages["from_phone"].astype(str) == other_phone) &
+                        (messages["to_phone"].astype(str) == phone)
+                    )
+                ]
+
+                for _, message in conversation.iterrows():
+
+                    sender = (
+                        "You"
+                        if str(message["from_phone"]) == phone
+                        else other_name
+                    )
+
+                    st.markdown(
+                        f"**{sender}:** "
+                        f"{html.escape(str(message['text']))}"
+                    )
+                    st.caption(str(message["time"]))
+
+                with st.form("normal_message_form", clear_on_submit=True):
+                    text = st.text_input("Write a message")
+                    send = st.form_submit_button("Send 💜")
+
+                if send and text.strip():
+
+                    new_message = pd.DataFrame([{
+                        "from_phone": phone,
+                        "from_name": my_name(),
+                        "to_phone": other_phone,
+                        "to_name": other_name,
+                        "text": text.strip(),
+                        "time": now_text()
+                    }])
+
+                    messages = pd.concat(
+                        [messages, new_message],
+                        ignore_index=True
+                    )
+
+                    save_csv(messages, MESSAGE_FILE)
+                    st.rerun()
+
         else:
-            people=set(my["from_phone"].tolist()+my["to_phone"].tolist()); people.discard(str(st.session_state.user_phone))
-            for p in people:
-                person=df[df["phone"].astype(str)==str(p)]; pname=person.iloc[0]["name"] if len(person)>0 else p
-                if st.button(f"💬 Open chat with {pname}", key=f"open_{p}", use_container_width=True): st.session_state.chat_with=str(p); st.session_state.page="Chat"; st.rerun()
-elif st.session_state.page=="Chat":
-    if not st.session_state.user_phone: st.warning("Login first")
-    elif not st.session_state.chat_with: st.warning("Go Home and pick someone")
+
+            my_messages = messages[
+                (
+                    (messages["from_phone"].astype(str) == phone) |
+                    (messages["to_phone"].astype(str) == phone)
+                )
+            ]
+
+            contacts = set(
+                my_messages["from_phone"].astype(str).tolist() +
+                my_messages["to_phone"].astype(str).tolist()
+            )
+
+            contacts.discard(phone)
+
+            if not contacts:
+                st.info("Your conversations will appear here.")
+
+            for contact in contacts:
+
+                person = profiles[
+                    profiles["phone"].astype(str) == contact
+                ]
+
+                if person.empty:
+                    continue
+
+                person_name = str(person.iloc[0]["name"])
+
+                if st.button(
+                    "💬 Open conversation with " + person_name,
+                    key="open_chat_" + contact
+                ):
+                    st.session_state.chat_with = contact
+                    st.rerun()
+
+
+# =====================================================
+# 4. MY PROFILE
+# =====================================================
+
+elif section == "My Profile":
+
+    st.header("👤 My Profile")
+
+    if user is None:
+        st.warning("Please log in to view your profile.")
+
     else:
-        other=df[df["phone"].astype(str)==str(st.session_state.chat_with)]; other_name=other.iloc[0]["name"] if len(other)>0 else st.session_state.chat_with
-        st.header(f"💬 {other_name}")
-        if st.button("⬅ Back", use_container_width=True): st.session_state.page="FineLove"; st.rerun()
-        cur=load_csv(MSG_FILE, ["from_phone","from_name","to_phone","to_name","text","time"])
-        conv=cur[((cur["from_phone"].astype(str)==str(st.session_state.user_phone)) & (cur["to_phone"].astype(str)==str(st.session_state.chat_with))) | ((cur["from_phone"].astype(str)==str(st.session_state.chat_with)) & (cur["to_phone"].astype(str)==str(st.session_state.user_phone)))]
-        if len(conv)==0: st.info("No messages yet. Say Hi! 👋")
-        for _,m in conv.iterrows():
-            is_me=str(m["from_phone"])==str(st.session_state.user_phone); who="You" if is_me else m["from_name"]; bg="#FCE7F3" if is_me else "white"; align="right" if is_me else "left"
-            st.markdown(f"<div style='background:{bg}; border-radius:16px; padding:10px; margin:6px 0; text-align:{align}; border:1px solid #FCE7F3;'><b>{who}</b><br>{m['text']}<br><small>{m['time']}</small></div>", unsafe_allow_html=True)
-        with st.form("send_msg", clear_on_submit=True):
-            txt=st.text_input("Type message..."); send=st.form_submit_button("Send 💜")
-            if send and txt:
-                new_msg=pd.DataFrame([{"from_phone":str(st.session_state.user_phone),"from_name":get_my_name(),"to_phone":str(st.session_state.chat_with),"to_name":str(other_name),"text":txt,"time":datetime.now().strftime("%Y-%m-%d %H:%M")}])
-                old=load_csv(MSG_FILE, ["from_phone","from_name","to_phone","to_name","text","time"]); cur=pd.concat([old,new_msg], ignore_index=True); cur.to_csv(MSG_FILE,index=False); st.rerun()
+
+        phone = str(st.session_state.user_phone)
+
+        show_photo(user["photo"])
+
+        st.subheader(str(user["name"]))
+
+        st.write(
+            f"{user['age']} • {user['gender']} • {user['area']}"
+        )
+
+        st.write("**Relationship intentions:**")
+        st.write(", ".join(get_intentions(user)))
+
+        st.write("**Hobbies:** " + str(user["hobbies"]))
+        st.write(str(user["bio"]))
+
+        st.caption(
+            "🔒 Your phone number is private and is not shown on your profile."
+        )
+
+        with st.form("edit_profile_form"):
+
+            new_area = st.text_input(
+                "Location",
+                value=str(user["area"])
+            )
+
+            new_intentions = st.multiselect(
+                "Relationship intentions",
+                INTENTIONS,
+                default=get_intentions(user)
+            )
+
+            new_hobbies = st.multiselect(
+                "Hobbies",
+                HOBBIES,
+                default=[
+                    hobby for hobby in HOBBIES
+                    if hobby in str(user["hobbies"])
+                ]
+            )
+
+            new_bio = st.text_area(
+                "About you",
+                value=str(user["bio"])
+            )
+
+            new_photo = st.file_uploader(
+                "Change profile photo",
+                type=["jpg", "jpeg", "png"]
+            )
+
+            save_profile = st.form_submit_button("Save changes")
+
+        if save_profile:
+
+            index = profiles[
+                profiles["phone"].astype(str) == phone
+            ].index[0]
+
+            profiles.at[index, "area"] = new_area
+            profiles.at[index, "intentions"] = "|".join(new_intentions)
+            profiles.at[index, "hobbies"] = ", ".join(new_hobbies)
+            profiles.at[index, "bio"] = new_bio
+
+            if new_photo is not None:
+                profiles.at[index, "photo"] = save_photo(
+                    new_photo,
+                    phone
+                )
+
+            save_csv(profiles, PROFILE_FILE)
+
+            st.success("Your profile has been updated.")
+            st.rerun()
+
+
+# =====================================================
+# FOOTER
+# =====================================================
+
+st.divider()
+
+st.caption(
+    "Buea Connect 💜 • Connect respectfully. Keep each other safe."
+)
